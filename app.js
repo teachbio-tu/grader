@@ -2,7 +2,7 @@
    ข้อมูลทั้งหมดเก็บใน IndexedDB ของเครื่องนี้ แอปไม่ส่งข้อมูลไปที่ใด (ไม่มี fetch ไปเซิร์ฟเวอร์ใด ๆ)
    ไฟล์เข้า: .biopack จากเว็บบนคอม  ไฟล์ออก: result_*.json ให้นำเข้าที่เว็บบนคอม */
 'use strict';
-const VER='1.0.0';
+const VER='1.1.0';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const SYM={ok:'✓',no:'✗',chk:'?','':'·'};
@@ -80,6 +80,7 @@ async function importFile(f){
 /* ---------- ส่งผลกลับเข้าคอม ---------- */
 async function sendBack(pid){
   const p=(await getPacks()).find(x=>x.pid===pid);if(!p)return;
+  if(!await ask('ส่งผลกลับเข้าคอม\n\nหน้าถัดไปให้แตะ “บันทึกไปยังไฟล์” (Save to Files)\nเลือก OneDrive → โฟลเดอร์ “ตรวจงาน iPad” แล้วแตะ “บันทึก”\n\nจากนั้นบนคอมกดปุ่ม “ดึงผลจาก iPad”',{okText:'ต่อไป'}))return;
   const out={kind:'bio-ipad-result',v:1,pid:p.pid,year:p.year,room:p.room,chapter:p.chapter.slug,made:now(),
     students:p.students.map(s=>({id:s.id,no:s.no,base:s.base,marks:s.marks,baseStatus:s.baseStatus,status:s.status}))};
   const st=now().replace(/[-:]/g,'').replace('T','-').slice(0,13);
@@ -89,7 +90,7 @@ async function sendBack(pid){
   if(navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file],title:name});ok=true}catch(e){if(e.name==='AbortError')return}}
   if(!ok){const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
   p.sentAt=now();await putPack(p);if(S.pack?.pid===pid)S.pack.sentAt=p.sentAt;
-  toast('ได้ไฟล์ผลแล้ว ส่งไฟล์นี้เข้าคอม แล้วกด “นำเข้าผล” บนเว็บในคอม','ok');if(!S.pack)renderHome();
+  toast('ถ้าบันทึกไว้ใน OneDrive → ตรวจงาน iPad แล้ว บนคอมกด “ดึงผลจาก iPad” ได้เลย','ok');if(!S.pack)renderHome();
 }
 
 /* ---------- หน้าตรวจ ---------- */

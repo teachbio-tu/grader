@@ -1,6 +1,6 @@
 /* เก็บตัวแอปไว้ในเครื่อง เปิดได้แม้ไม่มีเน็ต (ไม่เกี่ยวกับข้อมูลนักเรียน ซึ่งอยู่ใน IndexedDB)
    แก้โค้ดแอปเมื่อไร ให้เปลี่ยน V เพื่อให้ iPad โหลดรุ่นใหม่ */
-const V = 'bio-1.0.0';
+const V = 'bio-1.1.0';
 const APP = ['./', 'index.html', 'app.js', 'app.css', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {

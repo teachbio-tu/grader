@@ -2,7 +2,7 @@
    ข้อมูลทั้งหมดเก็บใน IndexedDB ของเครื่องนี้ แอปไม่ส่งข้อมูลไปที่ใด (ไม่มี fetch ไปเซิร์ฟเวอร์ใด ๆ)
    ไฟล์เข้า: .biopack จากเว็บบนคอม  ไฟล์ออก: result_*.json ให้นำเข้าที่เว็บบนคอม */
 'use strict';
-const VER='1.1.0';
+const VER='1.3.0';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const SYM={ok:'✓',no:'✗',chk:'?','':'·'};
@@ -73,14 +73,18 @@ async function importFile(f){
       students:meta.students.map(s=>({...s,base:clone(s.marks),baseStatus:s.status}))};
     await putPack(pack);
     navigator.storage?.persist?.();
-    busy();toast(`นำเข้าห้อง ${meta.room} แล้ว ${meta.students.length} คน`,'ok');renderHome();
+    /* ชุดเก่าของห้องและบทเดียวกันที่ส่งผลกลับครบแล้ว ใช้ชุดใหม่แทน (ชุดใหม่มีผลล่าสุดจากคอมอยู่แล้ว) */
+    const stale=all.filter(p=>p.room===meta.room&&p.year===meta.year&&p.chapter.slug===meta.chapter.slug&&!(p.changedAt&&(!p.sentAt||p.changedAt>p.sentAt)));
+    for(const p of stale)await delPack(p.pid);
+    busy();toast(`นำเข้าห้อง ${meta.room} แล้ว ${meta.students.length} คน${stale.length?' · แทนชุดเดิมแล้ว':''}`,'ok');renderHome();
   }catch(err){busy();toast('นำเข้าไม่สำเร็จ: '+err.message,'bad')}
 }
 
 /* ---------- ส่งผลกลับเข้าคอม ---------- */
 async function sendBack(pid){
   const p=(await getPacks()).find(x=>x.pid===pid);if(!p)return;
-  if(!await ask('ส่งผลกลับเข้าคอม\n\nหน้าถัดไปให้แตะ “บันทึกไปยังไฟล์” (Save to Files)\nเลือก OneDrive → โฟลเดอร์ “ตรวจงาน iPad” แล้วแตะ “บันทึก”\n\nจากนั้นบนคอมกดปุ่ม “ดึงผลจาก iPad”',{okText:'ต่อไป'}))return;
+  /* บอกวิธีเฉพาะครั้งแรก ครั้งต่อไปเปิดหน้าบันทึกทันที (iPad จำโฟลเดอร์ล่าสุดไว้ให้) */
+  if(!localStorage.getItem('sendHelp')){if(!await ask('ส่งผลกลับเข้าคอม\n\nหน้าถัดไปให้แตะ “บันทึกไปยังไฟล์” (Save to Files)\nเลือก OneDrive → โฟลเดอร์ “ตรวจงาน iPad” แล้วแตะ “บันทึก”\n\nคอมจะรับผลเข้าเองภายในไม่ถึงนาที ถ้าเปิดโปรแกรมตรวจงานอยู่ (ถ้าปิดอยู่ จะรับตอนเปิดครั้งถัดไป)\nครั้งต่อไปจะไม่แสดงข้อความนี้',{okText:'ต่อไป'}))return;localStorage.setItem('sendHelp','1')}
   const out={kind:'bio-ipad-result',v:1,pid:p.pid,year:p.year,room:p.room,chapter:p.chapter.slug,made:now(),
     students:p.students.map(s=>({id:s.id,no:s.no,base:s.base,marks:s.marks,baseStatus:s.baseStatus,status:s.status}))};
   const st=now().replace(/[-:]/g,'').replace('T','-').slice(0,13);
@@ -90,7 +94,7 @@ async function sendBack(pid){
   if(navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file],title:name});ok=true}catch(e){if(e.name==='AbortError')return}}
   if(!ok){const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
   p.sentAt=now();await putPack(p);if(S.pack?.pid===pid)S.pack.sentAt=p.sentAt;
-  toast('ถ้าบันทึกไว้ใน OneDrive → ตรวจงาน iPad แล้ว บนคอมกด “ดึงผลจาก iPad” ได้เลย','ok');if(!S.pack)renderHome();
+  toast('บันทึกไว้ใน OneDrive → ตรวจงาน iPad แล้ว คอมจะรับผลเข้าเอง','ok');if(!S.pack)renderHome();
 }
 
 /* ---------- หน้าตรวจ ---------- */
@@ -233,7 +237,10 @@ $('#sheet').addEventListener('click',e=>{const t=e.target;if(!S.sheet)return;con
   const group=S.sheet.ks.map(k=>s.marks.find(x=>key(x)===k)),next=group.find(x=>x!==m&&!x.st);
   changed();
   if(next){S.sheet.cur=key(next);S.sel=S.sheet.cur;drawBoxes();renderSheet();toast(optLabel(m)+' '+SYM[m.st]+' · ต่อไป '+optLabel(next));return}
-  closeSheet();const sc=score(s.marks);toast(`${optLabel(m)} ${SYM[m.st]} · ตอนนี้ได้ ${sc.got}/${sc.max}`)});
+  /* ตรวจวงนี้ครบแล้ว → เด้งไปวงถัดไปตามลำดับข้อ */
+  const last=Math.max(...group.map(x=>s.marks.indexOf(x))),nx=s.marks.slice(last+1).find(x=>x.box&&x.page&&!S.sheet.ks.includes(key(x)));
+  if(nx){toast(optLabel(m)+' '+SYM[m.st]+' · ต่อไป '+optLabel(nx));return focusMark(nx)}
+  closeSheet();const sc=score(s.marks);toast(`${optLabel(m)} ${SYM[m.st]} · ครบทุกข้อแล้ว ได้ ${sc.got}/${sc.max}${sc.pend?` · ยังรอ ${sc.pend} จุด`:''}`)});
 $('#sheet').addEventListener('change',e=>{if(e.target.id==='slotSel'){S.sheet.cur=e.target.value;S.sel=e.target.value;drawBoxes();renderSheet()}
   if(e.target.id==='why'&&S.sheet?.ks){const m=stu().marks.find(x=>key(x)===S.sheet.cur);m.why=e.target.value.trim();changed(false)}});
 
